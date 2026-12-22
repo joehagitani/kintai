@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>出退勤</title>
+<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+         background: #f5f7f6; color: #222; min-height: 100vh; display: flex;
+         align-items: center; justify-content: center; padding: 24px; }
+  .card { width: 100%; max-width: 420px; background: #fff; border-radius: 16px;
+          padding: 28px 22px; box-shadow: 0 2px 12px rgba(0,0,0,.08); text-align: center; }
+  h1 { font-size: 20px; margin: 0 0 18px; }
+  .icon { font-size: 56px; line-height: 1; margin-bottom: 12px; }
+  .msg { font-size: 18px; font-weight: bold; margin: 8px 0; }
+  .sub { font-size: 14px; color: #666; margin: 6px 0; word-break: break-all; }
+  button { width: 100%; border: 0; border-radius: 12px; font-size: 20px; font-weight: bold;
+           padding: 18px; margin-top: 14px; color: #fff; }
+  .in  { background: #06c755; }
+  .out { background: #ff7a00; }
+  .gray { background: #888; font-size: 16px; padding: 14px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>出退勤</h1>
+  <div id="icon" class="icon">⏳</div>
+  <div id="msg" class="msg">準備中…</div>
+  <div id="sub" class="sub"></div>
+  <div id="choose" class="hidden">
+    <button class="in" data-type="in">出勤</button>
+    <button class="out" data-type="out">退勤</button>
+  </div>
+  <button id="retry" class="gray hidden">もう一度</button>
+  <button id="close" class="gray hidden">閉じる</button>
+</div>
+
+<script>
+// ===== ここを書き換える（2か所） =====
+const LIFF_ID = '2013330610-KtAIM4Wl';
+const GAS_URL = 'https://script.google.com/macros/s/AKfycbw7f80BlqTL3TQenebwV29sQ2OM5vTS5Wk7JSNImdc-NMowD5_cgshTimtGBQAxKCjEXQ/exec';
+// ====================================
+
+const $ = (id) => document.getElementById(id);
+const LABEL = { in: '出勤', out: '退勤' };
+let currentType = null;
+let sending = false;
+
+function show(icon, msg, sub, opts = {}) {
+  $('icon').textContent = icon;
+  $('msg').textContent = msg;
+  $('sub').textContent = sub || '';
+  $('choose').classList.toggle('hidden', !opts.choose);
+  $('retry').classList.toggle('hidden', !opts.retry);
+  $('close').classList.toggle('hidden', !opts.close);
+}
+
+function getPosition() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) return reject(new Error('この端末では位置情報が使えません'));
+    navigator.geolocation.getCurrentPosition(resolve, reject,
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+  });
+}
+
+function geoErrorText(err) {
+  if (err && err.code === 1) {
+    return '位置情報が許可されていません。スマホの「設定」→「LINE」→「位置情報」を「使用中のみ（常に許可）」にしてから、もう一度押してください。';
+  }
+  if (err && err.code === 3) return '位置の取得に時間がかかっています。屋外や窓際でもう一度お試しください。';
+  return '位置を取得できませんでした。（' + (err && err.message ? err.message : err) + '）';
+}
+
+async function record(type) {
+  if (sending) return;
+  sending = true;
+  currentType = type;
+  const label = LABEL[type];
+  try {
+    show('📍', label + '：現在地を取得中…', '少しお待ちください');
+    let pos;
+    try {
+      pos = await getPosition();
+    } catch (e) {
+      throw new Error(geoErrorText(e));
+    }
+
+    show('📤', label + '：送信中…', '');
+    const res = await fetch(GAS_URL, {
+      method: 'POST',
+      body: JSON.stringify({
+        type: type,
+        lat: pos.coords.latitude,
+        lng: pos.coords.longitude,
+        accuracy: pos.coords.accuracy,
+        idToken: liff.getIDToken()
+      })
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || '記録に失敗しました');
+
+    show('✅', label + 'を記録しました（' + data.time + '）', data.address, { close: true });
+  } catch (e) {
+    show('⚠️', label + 'を記録できませんでした', e.message || String(e), { retry: true, close: true });
+  } finally {
+    sending = false;
+  }
+}
+
+async function main() {
+  try {
+    await liff.init({ liffId: LIFF_ID });
+    if (!liff.isLoggedIn()) { liff.login(); return; }
+
+    const type = new URLSearchParams(location.search).get('type');
+    if (type === 'in' || type === 'out') {
+      record(type);
+    } else {
+      show('🕘', '出勤・退勤を選んでください', '', { choose: true });
+    }
+  } catch (e) {
+    show('⚠️', '起動できませんでした', (e && e.message) || String(e), { close: true });
+  }
+}
+
+document.querySelectorAll('#choose button').forEach((b) =>
+  b.addEventListener('click', () => record(b.dataset.type)));
+$('retry').addEventListener('click', () => record(currentType));
+$('close').addEventListener('click', () => {
+  if (liff.isInClient()) liff.closeWindow(); else window.close();
+});
+
+main();
+</script>
+</body>
+</html>
