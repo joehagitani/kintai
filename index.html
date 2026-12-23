@@ -115,8 +115,11 @@ async function record(type) {
     // 本人のトークに記録を残す（本人から公式アカウントへの送信なので通数に数えられない）
     if (canSendToChat()) {
       try {
-        await liff.sendMessages([{ type: 'text',
-          text: '✅ ' + label + ' ' + data.time + '\n' + (data.address || '住所不明') }]);
+        // 1通目はキーワード（公式の応答メッセージが反応する）、2通目に時刻と場所
+        await liff.sendMessages([
+          { type: 'text', text: label },
+          { type: 'text', text: '🕘 ' + data.time + '\n📍 ' + (data.address || '住所不明') }
+        ]);
       } catch (e) { console.warn('トークへの送信に失敗', e); }
     }
 
