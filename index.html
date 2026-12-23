@@ -74,6 +74,15 @@ function geoErrorText(err) {
   return '位置を取得できませんでした。（' + (err && err.message ? err.message : err) + '）';
 }
 
+/** 公式アカウントのトークから開かれ、chat_message.write の許可があるか */
+function canSendToChat() {
+  try {
+    const ctx = liff.getContext();
+    return !!(liff.isInClient() && ctx && ['utou', 'group', 'room'].includes(ctx.type) &&
+      ctx.scope && ctx.scope.includes('chat_message.write'));
+  } catch (e) { return false; }
+}
+
 async function record(type) {
   if (sending) return;
   sending = true;
@@ -96,11 +105,20 @@ async function record(type) {
         lat: pos.coords.latitude,
         lng: pos.coords.longitude,
         accuracy: pos.coords.accuracy,
-        idToken: liff.getIDToken()
+        idToken: liff.getIDToken(),
+        selfLog: canSendToChat()
       })
     });
     const data = await res.json();
     if (!data.ok) throw new Error(data.error || '記録に失敗しました');
+
+    // 本人のトークに記録を残す（本人から公式アカウントへの送信なので通数に数えられない）
+    if (canSendToChat()) {
+      try {
+        await liff.sendMessages([{ type: 'text',
+          text: '✅ ' + label + ' ' + data.time + '\n' + (data.address || '住所不明') }]);
+      } catch (e) { console.warn('トークへの送信に失敗', e); }
+    }
 
     show('✅', label + 'を記録しました（' + data.time + '）', data.address, { close: true });
   } catch (e) {
