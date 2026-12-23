@@ -117,7 +117,7 @@ async function record(type) {
       try {
         // 1通目はキーワード（公式の応答メッセージが反応する）、2通目に時刻と場所
         await liff.sendMessages([
-          { type: 'text', text: label },
+          { type: 'text', text: label + 'しました' },
           { type: 'text', text: '🕘 ' + data.time + '\n📍 ' + (data.address || '住所不明') }
         ]);
       } catch (e) { console.warn('トークへの送信に失敗', e); }
